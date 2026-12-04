@@ -133,7 +133,7 @@ function nightOutlook(ctx) {
     }
   }
   return [...nights.values()]
-    .filter((n) => n.rows.length >= 5)
+    .filter((n) => n.rows.length >= 5 && +n.rows[n.rows.length - 1].t > +ctx.now) // skip nights already over
     .slice(0, 7)
     .map((n) => {
       const s = n.rows.map(clarity).filter((x) => x != null);
@@ -164,7 +164,9 @@ export default {
     if (st.status === 'error') return (el.innerHTML = `<p class="err">Couldn't load the weather forecast (${esc(st.error)}). Astronomy data below is still accurate.</p>`);
     const w = st.value;
     const units = ctx.units;
-    const cur = w.current || {};
+    // Only trust the "right now" reading if it is recent.
+    const curT = w.current?.time ? new Date(w.current.time * 1000) : null;
+    const cur = curT && Math.abs(ctx.now - curT) < 2 * HOUR ? w.current : {};
     const sum = tonightSummary(ctx);
     const warnings = weatherWarnings(ctx);
     const [label, lvl] = scoreLabel(sum?.avg);
@@ -219,6 +221,6 @@ export default {
           <small>☁ ${n.cloud}%</small><small>🌙 ${Math.round(n.moon * 100)}%</small>
           ${n === bestNight ? '<em>Best</em>' : ''}</div>`).join('')}</div>` : ''}
       <p class="advisory-inline">⚠️ Conditions can change quickly. Check your local weather service for the latest updates before planning family activities.</p>
-      <p class="muted small">Forecast: Open-Meteo${ctx.data.air?.value ? ' + air-quality model' : ''}${seven.length ? ', 7Timer!' : ''}${ctx.data.nws?.value ? ', US National Weather Service alerts' : ''}. Times shown in the location's time zone.</p>`;
+      <p class="muted small">${curT ? `Forecast updated ${fmtDate(curT)}, ${fmtTime(curT)}. ` : ''}Forecast: Open-Meteo${ctx.data.air?.value ? ' + air-quality model' : ''}${seven.length ? ', 7Timer!' : ''}${ctx.data.nws?.value ? ', US National Weather Service alerts' : ''}. Times shown in the location's time zone.</p>`;
   },
 };

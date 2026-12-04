@@ -99,10 +99,13 @@ export const store = {
  * fetch JSON with a timeout and an optional localStorage cache (ttl in ms).
  * Cached copies are also used as a fallback when the network request fails.
  */
-export async function fetchJSON(url, { ttl = 0, timeout = 15000, text = false, body = null } = {}) {
+/** Sources currently shown from a saved copy because a live request failed: url -> { host, t }. */
+export const staleSources = new Map();
+
+export async function fetchJSON(url, { ttl = 0, timeout = 15000, text = false, body = null, maxStale = 24 * HOUR } = {}) {
   const key = 'cache:' + url;
   const cached = ttl ? store.get(key) : null;
-  if (cached && Date.now() - cached.t < ttl) return cached.v;
+  if (cached && Date.now() - cached.t < ttl && cached.t <= Date.now()) return cached.v;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeout);
   try {
@@ -111,9 +114,15 @@ export async function fetchJSON(url, { ttl = 0, timeout = 15000, text = false, b
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const v = text ? await res.text() : await res.json();
     if (ttl) store.set(key, { t: Date.now(), v });
+    staleSources.delete(url);
     return v;
   } catch (err) {
-    if (cached) return cached.v; // stale but better than nothing
+    // A recent saved copy is better than nothing, but never serve one that is too old to be useful.
+    if (cached && Date.now() - cached.t < maxStale) {
+      staleSources.set(url, { host: new URL(url).host, t: cached.t });
+      return cached.v;
+    }
+    staleSources.delete(url);
     throw err;
   } finally {
     clearTimeout(timer);

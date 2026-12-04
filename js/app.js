@@ -1,6 +1,6 @@
 // Stargazer: main controller. Handles location, preferences and priority ordering,
 // data loading, the warning banner and rendering the cards.
-import { esc, store, fetchJSON, setTimeZone, getTimeZone, fmtTime, fmtDateTime, levelClass, DAY, HOUR, relDays } from './util.js';
+import { esc, store, fetchJSON, setTimeZone, getTimeZone, fmtTime, fmtDateTime, levelClass, DAY, HOUR, relDays, staleSources } from './util.js';
 import { nightInfo } from './astro.js';
 import * as api from './data.js';
 import weather, { weatherWarnings } from './cards/weather.js';
@@ -175,6 +175,17 @@ function renderBanner() {
       if (p) out.push({ level: 'good', icon: '🛰️', title: `Bright ISS pass ${relDays(p.start.t, ctx.now)}`, text: `${fmtTime(p.start.t)}, reaching ${Math.round(p.max.el)}° high.` });
     }
   } catch (e) { console.warn('banner', e); }
+  const SOURCE_NAMES = {
+    'api.open-meteo.com': 'weather forecast', 'air-quality-api.open-meteo.com': 'air quality', 'www.7timer.info': 'seeing forecast',
+    'services.swpc.noaa.gov': 'NOAA space weather', 'celestrak.org': 'satellite orbits', 'tle.ivanstanojevic.me': 'satellite orbits',
+    'api.wheretheiss.at': 'satellite orbits', 'll.thespacedevs.com': 'rocket launches',
+  };
+  const stale = [...staleSources.values()].filter((s) => SOURCE_NAMES[s.host]);
+  if (stale.length) {
+    const names = [...new Set(stale.map((s) => SOURCE_NAMES[s.host]))].join(', ');
+    const oldest = new Date(Math.min(...stale.map((s) => s.t)));
+    out.unshift({ level: 'warn', icon: '🔌', title: 'Some live data couldn\'t be refreshed', text: `Showing saved ${names} from ${fmtDateTime(oldest)}. Check your connection and tap ⟳ to retry.` });
+  }
   el.innerHTML = out.map((w) => `<div class="banner-item ${levelClass(w.level)}"><span class="b-icon">${w.icon}</span><div><b>${esc(w.title)}</b> <span>${esc(w.text)}</span>${w.source ? ` <small class="muted">(${esc(w.source)})</small>` : ''}</div></div>`).join('');
 }
 
@@ -219,7 +230,9 @@ function inUS(loc) {
 }
 
 function loadData() {
+  lastLoad = Date.now();
   const loc = ctx.loc;
+  if (ctx.data.spotsWx) ctx.data.spotsWx = null; // per-site clouds are re-requested by the card
   setData('weather', api.weather(loc).then((w) => {
     if (w.timezone && !loc.tz) {
       loc.tz = w.timezone;
@@ -271,7 +284,10 @@ function setLocation(loc, { persist = true } = {}) {
   loadData();
 }
 
+let lastRefresh = 0, lastLoad = 0;
+
 function refreshAll() {
+  lastRefresh = Date.now();
   ctx.now = new Date();
   ctx.night = nightInfo(ctx.loc, ctx.now);
   renderLocLine();
@@ -475,10 +491,20 @@ async function boot() {
     setLocation(DEFAULT_LOC, { persist: false });
     useGeolocation();
   }
-  // Keep things fresh: recompute astronomy every 5 min, refetch network data every 15 min.
-  setInterval(refreshAll, 5 * 60e3);
-  setInterval(loadData, 15 * 60e3);
-  setInterval(renderLocLine, 30e3);
+  // Keep things fresh: recompute astronomy every 5 min and refetch network data every 15 min.
+  // Browsers pause timers in background tabs (especially on phones), so we also check
+  // whenever the page becomes visible again. A tab reopened days later updates at once.
+  const keepFresh = (refreshAfter = 5 * 60e3) => {
+    if (!ctx.loc) return;
+    const n = Date.now();
+    if (n - lastLoad > 15 * 60e3) { refreshAll(); loadData(); }
+    else if (n - lastRefresh > refreshAfter) refreshAll();
+  };
+  setInterval(() => { renderLocLine(); keepFresh(); }, 30e3);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepFresh(60e3); });
+  window.addEventListener('pageshow', (e) => { if (e.persisted) keepFresh(0); });
+  window.addEventListener('focus', () => keepFresh(60e3));
+  window.addEventListener('online', () => { refreshAll(); loadData(); });
 }
 
 boot();
