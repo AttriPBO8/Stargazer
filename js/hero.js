@@ -3,7 +3,7 @@
 // best viewing window, a "now" marker and pins for the user's starred events.
 import { esc, fmtTime, fmtHour, fmtDate, fmtWeekday, fmtDuration, compass, HOUR, DAY } from './util.js';
 import { A, observer, sunAlt, moonAlt, moonInfo, phaseEmoji, moonFreeDark } from './astro.js';
-import { tonightRows, tonightSummary, nightOutlook } from './cards/weather.js';
+import { tonightRows, tonightSummary, nightOutlook, hourlyRows, wmo } from './cards/weather.js';
 import { auroraAssessment } from './cards/aurora.js';
 import { planetsTonight } from './cards/planets.js';
 import { showerList } from './cards/meteors.js';
@@ -124,6 +124,37 @@ function verdict(ctx, s, prime) {
   return { html: `<em>Cloudy</em> tonight.${better ? ` ${fmtWeekday(better.date)} looks better.` : ''}`, level: 'bad' };
 }
 
+/** Current temperature (fresh "current" reading, else the nearest forecast hour), feels-like and tonight's low. */
+function tempBlock(ctx, rows) {
+  const w = ctx.data.weather;
+  if (!w || w.status === 'loading') return '<div class="hero-temp is-loading" aria-hidden="true"><span class="t-num">--°</span></div>';
+  if (w.status !== 'ok') return '';
+  const imp = ctx.units === 'imperial';
+  const deg = (c) => (c == null ? null : String(Math.round(imp ? c * 1.8 + 32 : c) + 0).replace('-', '−')); // true minus sign
+  const cur = w.value.current || {};
+  let t = null, feels = null, code = null, wind = null;
+  if (cur.time && Math.abs(+ctx.now - cur.time * 1000) < 2 * HOUR && cur.temperature_2m != null) {
+    ({ temperature_2m: t, apparent_temperature: feels, weather_code: code, wind_speed_10m: wind } = cur);
+  } else {
+    const near = hourlyRows(w.value).reduce((b, r) => (!b || Math.abs(r.t - ctx.now) < Math.abs(b.t - ctx.now) ? r : b), null);
+    if (near && Math.abs(near.t - ctx.now) < 2 * HOUR) ({ temp: t, feels, code, wind } = near);
+  }
+  if (t == null) return '';
+  const temps = rows.map((r) => r.temp).filter((x) => x != null);
+  const low = temps.length ? Math.min(...temps) : null;
+  const [desc, icon] = code != null ? wmo(code) : ['', ''];
+  const u = imp ? 'F' : 'C';
+  const fl = deg(feels);
+  return `<div class="hero-temp" aria-label="Temperature now ${deg(t)} degrees ${u}${fl != null ? `, feels like ${fl}` : ''}${low != null ? `, tonight's low ${deg(low)}` : ''}">
+    <span class="t-num">${deg(t)}<sup>°${u}</sup></span>
+    <div class="t-meta">
+      ${desc ? `<span class="t-cond">${icon} ${esc(desc)}</span>` : ''}
+      <span>${fl != null ? `Feels like <b>${fl}°</b>` : ''}${low != null ? `${fl != null ? ' · ' : ''}Tonight's low <b>${deg(low)}°</b>` : ''}</span>
+      ${wind != null ? `<span>Wind <b>${Math.round(imp ? wind / 1.609 : wind)} ${imp ? 'mph' : 'km/h'}</b></span>` : ''}
+    </div>
+  </div>`;
+}
+
 export function livePill(ctx) {
   const n = ctx.night, now = +ctx.now;
   if (!n) return null;
@@ -157,6 +188,7 @@ export function renderHero(head, band, ctx, ids) {
     s?.avg != null && ['Sky score', `${s.avg}/100`],
   ].filter(Boolean);
   head.innerHTML = `
+    ${tempBlock(ctx, rows)}
     <p class="hero-kicker"><span>Tonight</span> · ${esc(fmtDate(n.winStart))}</p>
     <h1 id="verdict" class="verdict v-${v.level}">${v.html}</h1>
     <ul class="facts">${facts.map(([k, val]) => `<li><span>${k}</span><b>${esc(val)}</b></li>`).join('')}</ul>`;
