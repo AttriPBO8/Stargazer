@@ -15,6 +15,8 @@ import events from './cards/events.js';
 import sky from './cards/sky.js';
 import launches from './cards/launches.js';
 import spots, { findSpots } from './cards/spots.js';
+import { BRIEFS, SHORT_TITLES } from './briefs.js';
+import { renderHero, livePill } from './hero.js';
 
 const CARDS = [sky, weather, aurora, moon, planets, meteors, eclipses, satellites, darkness, spots, events, launches];
 const BY_ID = Object.fromEntries(CARDS.map((c) => [c.id, c]));
@@ -37,6 +39,7 @@ const ctx = {
 function normalizePrefs(p) {
   const ids = CARDS.map((c) => c.id);
   p = p || { order: ids, priority: [], hidden: [] };
+  p.order = p.order || [];
   p.order = [...p.order.filter((id) => ids.includes(id)), ...ids.filter((id) => !p.order.includes(id))];
   p.priority = (p.priority || []).filter((id) => ids.includes(id));
   p.hidden = (p.hidden || []).filter((id) => ids.includes(id));
@@ -104,7 +107,8 @@ function layout() {
   for (const id of priority) if (!hidden.includes(id)) pgrid.appendChild(cardShell(BY_ID[id]));
   for (const id of order) if (!priority.includes(id) && !hidden.includes(id)) rgrid.appendChild(cardShell(BY_ID[id]));
   $('#priority-zone').classList.toggle('empty', priority.filter((id) => !hidden.includes(id)).length === 0);
-  $('#rest-title').textContent = priority.length ? 'More sky events' : 'Sky events';
+  const anyPri = priority.some((id) => !hidden.includes(id));
+  $('#rest-title').innerHTML = `<span class="zt-num">${anyPri ? '02' : '01'}</span>${anyPri ? 'Everything else in the sky' : 'Everything in the sky'}`;
   for (const id of [...priority, ...order]) renderCard(id);
   renderHighlights();
   renderBanner();
@@ -130,18 +134,39 @@ function movePriority(id, dir) {
 function renderHighlights() {
   const el = $('#highlights');
   if (!ctx.night) return;
-  const ids = ctx.prefs.priority.length ? ctx.prefs.priority.filter((id) => !ctx.prefs.hidden.includes(id)) : ['weather', 'moon', 'planets', 'aurora', 'meteors', 'satellites'];
-  const items = [];
-  for (const id of ids) {
-    try {
-      const h = BY_ID[id].highlight?.(ctx);
-      if (h) items.push({ id, ...h });
-    } catch (e) { console.warn('highlight', id, e); }
-  }
+  const starred = ctx.prefs.priority.filter((id) => !ctx.prefs.hidden.includes(id) && BRIEFS[id]);
+  const ids = starred.length ? starred : ['weather', 'moon', 'darkness'];
+  // The hero (verdict + Tonight horizon) pins the starred events, or a default set.
+  try { renderHero($('#hero-head'), $('#horizon'), ctx, starred.length ? starred : ['moon', 'planets', 'satellites', 'meteors', 'darkness']); } catch (e) { console.warn('hero', e); }
+  renderLivePill();
+  const tiles = ids.map((id) => {
+    let b;
+    try { b = BRIEFS[id](ctx); } catch (e) { console.warn('brief', id, e); b = { error: 'Could not calculate' }; }
+    const card = BY_ID[id];
+    const [chip, level] = b.status || (b.loading ? ['…', 'info'] : ['n/a', 'info']);
+    const body = b.loading ? `<p class="dash-msg"><span class="skel" aria-hidden="true"></span>${esc(b.loading)}</p>`
+      : b.error ? `<p class="dash-msg muted">${esc(b.error)}</p>`
+      : `<dl>${b.rows.slice(0, 3).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd title="${esc(v)}">${esc(v)}</dd></div>`).join('')}</dl>`;
+    return `<a class="dash-tile ${levelClass(level)}" href="#card-${id}" aria-label="${esc(card.title)}: ${esc(chip)}">
+      <header><span class="dash-icon" aria-hidden="true">${card.icon}</span><b>${esc(SHORT_TITLES[id] || card.title)}</b><span class="dash-chip">${esc(chip)}</span></header>${body}</a>`;
+  });
   el.innerHTML = `
-    <div class="hl-head"><h2>${ctx.prefs.priority.length ? '★ Your priorities at a glance' : 'Tonight at a glance'}</h2>
-      ${ctx.prefs.priority.length ? '' : '<span class="muted small">Tip: tap ☆ on any section, or use <b>Customize</b>, to pin the events you care about to the top.</span>'}</div>
-    <div class="hl-row">${items.map((h) => `<a class="hl ${levelClass(h.level)}" href="#card-${h.id}"><span class="hl-icon">${BY_ID[h.id].icon}</span><span><b>${esc(h.text)}</b>${h.sub ? `<small>${esc(h.sub)}</small>` : ''}</span></a>`).join('')}</div>`;
+    <div class="dash-head">
+      <h2>${starred.length ? '<span class="gold">★</span> Your starred sky' : 'At a glance'}</h2>
+      <button class="dash-edit" type="button" data-act="customize">${starred.length ? 'Edit stars' : '★ Pick what you care about'}</button>
+    </div>
+    <div class="dash-grid">${tiles.join('')}</div>
+    ${starred.length ? '' : '<p class="dash-tip">Star any section (☆) and it moves up here, onto tonight’s timeline and to the top of the page.</p>'}`;
+  el.querySelector('[data-act="customize"]').onclick = openCustomize;
+}
+
+function renderLivePill() {
+  const el = $('#livePill');
+  const p = ctx.night && livePill({ ...ctx, now: new Date() });
+  if (!p) { el.hidden = true; return; }
+  el.hidden = false;
+  el.className = `live-pill lvl-${p.level}${p.live ? ' live' : ''}`;
+  el.innerHTML = `<i aria-hidden="true"></i>${esc(p.text)}`;
 }
 
 /** Banner = weather warnings + "good news" alerts for the user's priority events. */
@@ -321,25 +346,25 @@ function renderAdvisory() {
 function renderLocLine() {
   renderAdvisory();
   const l = ctx.loc;
-  $('#locline').innerHTML = `📍 <b>${esc(l.name)}</b> <span class="muted">${l.lat.toFixed(3)}°, ${l.lon.toFixed(3)}° · ${esc(getTimeZone())} · local time ${fmtTime(ctx.now)}</span>
-    ${l.isDefault ? ' <em class="tag tag-warn">Default location: use 📍 or search to set yours</em>' : ''}`;
+  $('#locline').innerHTML = `<span class="loc-name">📍 <b>${esc(l.name)}</b></span><span class="loc-meta">${l.lat.toFixed(3)}°, ${l.lon.toFixed(3)}° · ${esc(getTimeZone())} · ${fmtTime(ctx.now)} local</span>
+    ${l.isDefault ? '<button type="button" class="loc-default" onclick="document.getElementById(\'locBtn\').click()">Showing Greenwich. Use my location →</button>' : ''}`;
 }
 
 function useGeolocation() {
   if (!navigator.geolocation) return toast('Geolocation is not supported by this browser.');
   const btn = $('#locBtn');
   btn.disabled = true;
-  btn.textContent = '📍 Locating…';
+  btn.innerHTML = '📍<span class="lbl"> Locating…</span>';
   navigator.geolocation.getCurrentPosition(
     async (pos) => {
       const { latitude: lat, longitude: lon, altitude } = pos.coords;
       let name = `${lat.toFixed(3)}°, ${lon.toFixed(3)}°`, country;
       try { const r = await api.reverseGeocode(lat, lon); if (r.name) name = r.name; country = r.country; } catch { /* keep coords */ }
       setLocation({ lat, lon, name, elevation: altitude || 0, country, tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
-      btn.disabled = false; btn.textContent = '📍 My location';
+      btn.disabled = false; btn.innerHTML = '📍<span class="lbl"> My location</span>';
     },
     (err) => {
-      btn.disabled = false; btn.textContent = '📍 My location';
+      btn.disabled = false; btn.innerHTML = '📍<span class="lbl"> My location</span>';
       toast(`Couldn't get your location (${err.message}). Search for a place instead.`);
     },
     { enableHighAccuracy: false, timeout: 15000, maximumAge: 10 * 60e3 },
@@ -500,7 +525,7 @@ async function boot() {
     if (n - lastLoad > 15 * 60e3) { refreshAll(); loadData(); }
     else if (n - lastRefresh > refreshAfter) refreshAll();
   };
-  setInterval(() => { renderLocLine(); keepFresh(); }, 30e3);
+  setInterval(() => { renderLocLine(); renderLivePill(); keepFresh(); }, 30e3);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepFresh(60e3); });
   window.addEventListener('pageshow', (e) => { if (e.persisted) keepFresh(0); });
   window.addEventListener('focus', () => keepFresh(60e3));

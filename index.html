@@ -8,45 +8,60 @@
   <meta name="theme-color" content="#05070f">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
+  <meta property="og:title" content="Stargazer: what's in your sky tonight">
+  <meta property="og:description" content="Aurora, moon, planets, meteors, ISS passes and stargazing weather for anywhere on Earth. Free and open data.">
+  <meta property="og:type" content="website">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400..600&family=Instrument+Serif:ital@0;1&display=swap">
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="css/styles.css">
   <script src="vendor/astronomy.browser.min.js" defer></script>
   <script src="vendor/satellite.min.js" defer></script>
   <script src="vendor/leaflet/leaflet.js" defer></script>
+  <script type="module" src="js/starfield.js"></script>
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
+  <canvas id="starfield" aria-hidden="true"></canvas>
   <a class="skip" href="#main">Skip to content</a>
   <header class="topbar">
-    <div class="brand"><img src="assets/icon.svg" alt="" width="28" height="28"> <span>Stargazer</span></div>
+    <a class="brand" href="#top" aria-label="Stargazer, back to tonight"><img src="assets/icon.svg" alt="" width="30" height="30"><span>Stargazer</span></a>
+    <span id="livePill" class="live-pill" aria-live="polite" hidden></span>
     <div class="loc-controls">
-      <button id="locBtn" class="btn">📍 My location</button>
+      <button id="locBtn" class="btn primary" type="button">📍<span class="lbl"> My location</span></button>
       <form id="search" role="search" autocomplete="off">
-        <input id="searchInput" type="search" placeholder="Search a city or enter lat, lon…" aria-label="Search location" aria-controls="suggest">
+        <input id="searchInput" type="search" placeholder="Search a city, or type lat, lon" aria-label="Search location" aria-controls="suggest">
         <ul id="suggest" role="listbox" hidden></ul>
       </form>
     </div>
     <div class="tools">
-      <button id="custBtn" class="btn primary" title="Choose and order your priority events">★<span class="lbl"> Customize</span></button>
-      <button id="unitsBtn" class="btn" title="Switch units">°C · km</button>
-      <button id="redBtn" class="btn" title="Red night-vision mode preserves your dark adaptation" aria-pressed="false">🔴<span class="lbl"> Night mode</span></button>
-      <button id="shareBtn" class="btn" title="Copy a link to this location">🔗</button>
-      <button id="refreshBtn" class="btn" title="Refresh data">⟳</button>
+      <button id="custBtn" class="btn star-btn" type="button" title="Choose and order your priority events">★<span class="lbl"> Customize</span></button>
+      <button id="unitsBtn" class="btn" type="button" title="Switch units">°C · km</button>
+      <button id="redBtn" class="btn" type="button" title="Red night-vision mode preserves your dark adaptation" aria-pressed="false">🔴<span class="lbl"> Night vision</span></button>
+      <button id="shareBtn" class="btn icon" type="button" title="Copy a link to this location" aria-label="Copy a link to this location">🔗</button>
+      <button id="refreshBtn" class="btn icon" type="button" title="Refresh data" aria-label="Refresh data">⟳</button>
     </div>
   </header>
 
-  <div id="locline" class="locline" aria-live="polite"></div>
-  <p id="advisory" class="advisory" role="note"></p>
-  <div id="banner" class="banner" aria-live="polite"></div>
-  <section id="highlights" class="highlights" aria-label="Highlights"></section>
+  <section id="top" class="hero" aria-labelledby="verdict">
+    <div class="hero-inner">
+      <div id="locline" class="locline" aria-live="polite"></div>
+      <div id="hero-head" class="hero-head"><p class="hero-kicker"><span>Tonight</span></p><h1 id="verdict" class="verdict">Reading tonight’s sky…</h1></div>
+      <div id="horizon" class="hz"></div>
+      <div id="banner" class="banner" aria-live="polite"></div>
+      <section id="highlights" class="highlights" aria-label="Your starred sections"></section>
+      <p id="advisory" class="advisory" role="note"></p>
+    </div>
+  </section>
 
   <main id="main">
     <div id="priority-zone" class="zone">
-      <h2 class="zone-title">★ Your priority events</h2>
+      <h2 class="zone-title"><span class="zt-num">01</span>Your priorities</h2>
       <div id="pgrid" class="grid"></div>
     </div>
     <div id="rest-zone" class="zone">
-      <h2 class="zone-title" id="rest-title">Sky events</h2>
+      <h2 class="zone-title" id="rest-title"><span class="zt-num">01</span>Everything in the sky</h2>
       <div id="rgrid" class="grid"></div>
     </div>
   </main>
@@ -62,6 +77,8 @@
   <div id="toast" class="toast" role="status" hidden></div>
 
   <footer class="site-foot">
+    <p class="signoff">Clear skies.</p>
+    <p class="signoff-sub"><a href="#top">↑ Back to tonight</a></p>
     <p>Stargazer runs entirely in your browser and uses only free, open data sources:
       <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (weather, air quality, geocoding, CC BY 4.0) ·
       <a href="https://www.7timer.info/" target="_blank" rel="noopener">7Timer!</a> ·

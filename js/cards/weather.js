@@ -116,7 +116,7 @@ export function weatherWarnings(ctx) {
 }
 
 /** Group hours into nights (20:00 → 04:00 local) for a 7-night outlook. */
-function nightOutlook(ctx) {
+export function nightOutlook(ctx) {
   const w = ctx.data.weather?.value;
   if (!w?.hourly) return [];
   const off = (w.utc_offset_seconds || 0) * 1000;

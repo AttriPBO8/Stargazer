@@ -4,7 +4,7 @@ import { A, observer, makeStarProjector, moonFreeDark, sunAlt, moonAlt } from '.
 
 const GC = { ra: 266.42, dec: -29.0 }; // Galactic centre (Sgr A*)
 
-function milkyWayCore(loc, night) {
+export function milkyWayCore(loc, night) {
   if (!night.dark) return null;
   let best = null, first = null, last = null;
   for (let t = +night.dark[0]; t <= +night.dark[1]; t += 10 * 60e3) {

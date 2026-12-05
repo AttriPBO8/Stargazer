@@ -28,7 +28,9 @@ It is a static web app (plain HTML, CSS and JavaScript, with no build step and n
 
 ### Prioritise what you care about
 * Tap **☆** on any section, or use **★ Customize**, to make it a priority. Priority sections move to the **top of the page** in the order you choose (drag, or use ▲▼).
-* The **"at a glance"** strip at the top summarises your priority events.
+* **Tonight hero:** a one-line verdict ("Clear and dark from 1 AM to 5:53 AM") based on clouds, rain, darkness and moonlight, plus a live "Dark in 2 h" countdown in the top bar.
+* **Tonight horizon:** a dusk-to-dawn band painted in the real twilight colours, showing cloud cover, the Moon's path, the best viewing window, a "now" marker and tappable pins for your starred events (ISS passes, planets, meteors, Milky Way, aurora, moonrise/set).
+* **Your starred sky:** a compact dashboard with a status chip and 2–3 precise facts for each starred section, which link to the full card.
 * The alert banner adds good-news alerts for your priorities, for example *"Aurora alert: High chance tonight"*, *"Geminids peak tomorrow"*, *"Bright ISS pass tonight"* or *"Supermoon tomorrow"*.
 * You can hide or collapse sections. Preferences are saved in your browser.
 
